@@ -15,13 +15,26 @@ $responseCount = response_count($id);
 $notes = response_notes($id);
 $ranking = ranked_summary_items($summary, $dateOnly);
 $promptSlots = array_map(fn($s) => ['id' => $s['id'], 'text' => $s['slot_text'], 'label' => slot_label($s['slot_text'])], $slots);
+[$bufferBefore, $bufferAfter] = event_buffer_minutes($event);
+$responseConfig = [
+    'minDurationUnits' => (int)($event['min_duration_units'] ?? 0),
+    'minDurationMinutes' => $minDurationMinutes,
+    'dateOnly' => $dateOnly,
+    'bufferBeforeMinutes' => $bufferBefore,
+    'bufferAfterMinutes' => $bufferAfter,
+    'timezone' => (string)($event['timezone'] ?? ''),
+    'eventUrl' => event_url($id),
+    'slots' => $promptSlots,
+];
+$aiStep = 0;
 ?>
 <!doctype html>
 <html lang="<?= h(current_lang()) ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <?php page_head($event['title'] . ' - aite', $event['description'] !== '' ? $event['description'] : t('app.description')); ?>
+    <?php page_head($event['title'] . ' - aite', $event['description'] !== '' ? $event['description'] : t('app.description'), true); ?>
+    <link rel="alternate" type="application/json" href="<?= h(event_info_url($id)) ?>" title="aite event data">
 </head>
 <body>
 <header class="topbar">
@@ -34,6 +47,8 @@ $promptSlots = array_map(fn($s) => ['id' => $s['id'], 'text' => $s['slot_text'],
         <?php if ($event['description'] !== ''): ?>
             <p class="description"><?= nl2br(linkify($event['description'])) ?></p>
         <?php endif; ?>
+        <?php render_event_conditions($event); ?>
+        <p class="notice neutral" id="timezoneNotice" hidden></p>
         <?php if (!empty($_GET['saved'])): ?>
             <p class="notice success"><?= h(t('event.saved')) ?></p>
         <?php endif; ?>
@@ -103,21 +118,23 @@ $promptSlots = array_map(fn($s) => ['id' => $s['id'], 'text' => $s['slot_text'],
         <input type="hidden" name="event_id" value="<?= h($id) ?>">
         <input type="hidden" name="lang" value="<?= h(current_lang()) ?>">
         <input type="hidden" name="availability" id="availabilityInput">
+        <p class="notice error" id="responseError" role="alert" hidden></p>
+        <p class="notice success" id="answerLinkNotice" role="status" hidden></p>
         <div class="identity-row">
             <label>
                 <span><?= h(t('event.name')) ?></span>
-                <input name="name" id="responseName" required maxlength="80" placeholder="<?= h(t('event.name_placeholder')) ?>">
+                <input name="name" id="responseName" required maxlength="80" autocomplete="name" placeholder="<?= h(t('event.name_placeholder')) ?>">
             </label>
             <label>
                 <span><?= h(t('event.edit_password')) ?></span>
-                <input name="edit_password" id="editPassword" type="text" required maxlength="120" placeholder="<?= h(t('event.edit_password_placeholder')) ?>">
+                <input name="edit_password" id="editPassword" type="text" required maxlength="120" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="<?= h(t('event.edit_password_placeholder')) ?>">
             </label>
             <button type="button" class="button secondary" id="loadResponse"><?= h(t('event.load_previous')) ?></button>
         </div>
         <div class="ai-action-row">
             <button type="button" class="button secondary small ai-open-button" id="openAiModal"><?= h(t('event.open_ai')) ?></button>
         </div>
-        <span class="inline-message" id="editMessage"></span>
+        <span class="inline-message" id="editMessage" role="status" aria-live="polite"></span>
 
         <div class="answer-list" id="answerList">
             <?php if (!$dateOnly): ?>
@@ -176,6 +193,7 @@ $promptSlots = array_map(fn($s) => ['id' => $s['id'], 'text' => $s['slot_text'],
         <p class="hint" id="responseNoteHint"><?= h(t('event.note_hint')) ?></p>
 
         <button class="button primary full" type="submit" id="responseSubmit"><?= h(t('event.submit')) ?></button>
+        <?php render_agent_guide($event, $slots); ?>
     </form>
 
     <?php if (!$dateOnly && $minDurationMinutes > 0): ?>
@@ -189,25 +207,55 @@ $promptSlots = array_map(fn($s) => ['id' => $s['id'], 'text' => $s['slot_text'],
     <?php endif; ?>
 
     <div class="modal-backdrop" id="aiModal" hidden>
-        <section class="card stack modal-card" role="dialog" aria-modal="true" aria-labelledby="aiModalTitle">
+        <section class="card stack modal-card ai-modal" role="dialog" aria-modal="true" aria-labelledby="aiModalTitle">
             <div class="section-head">
                 <h2 id="aiModalTitle"><?= h(t('event.ai_heading')) ?></h2>
-                <button type="button" class="button small" id="closeAiModal"><?= h(t('event.close_ai')) ?></button>
+                <button type="button" class="icon-button modal-close" data-dialog-close aria-label="<?= h(t('common.close')) ?>" title="<?= h(t('common.close')) ?>"><span class="icon icon-xmark" aria-hidden="true"></span></button>
             </div>
-            <button type="button" class="button secondary" id="copyPrompt" data-slots='<?= h(json_encode($promptSlots, JSON_UNESCAPED_UNICODE)) ?>'><?= h(t('event.copy_prompt')) ?></button>
             <p class="hint"><?= h(t('event.ai_hint')) ?></p>
-            <label>
-                <span><?= h(t('event.ai_answer')) ?></span>
-                <textarea id="aiJson" rows="6" placeholder='[{"slot_id":"slot_xxx","ok_ranges":[{"start":"13:00","end":"14:00"}],"busy_events":[{"title":"<?= h(t('js.prompt_busy_title')) ?>","start":"14:00","end":"15:00"}]}]'></textarea>
-            </label>
-            <span class="inline-message" id="aiMessage"></span>
+            <ol class="ai-steps">
+                <?php if (!$dateOnly): ?>
+                    <li class="ai-step">
+                        <h3><span class="step-badge" aria-hidden="true"><?= ++$aiStep ?></span><?= h(t('event.ai_step_buffer')) ?></h3>
+                        <div class="buffer-row">
+                            <label>
+                                <span><?= h(t('create.buffer_before')) ?></span>
+                                <select id="aiBufferBefore"><?php render_buffer_options($bufferBefore); ?></select>
+                            </label>
+                            <label>
+                                <span><?= h(t('create.buffer_after')) ?></span>
+                                <select id="aiBufferAfter"><?php render_buffer_options($bufferAfter); ?></select>
+                            </label>
+                        </div>
+                        <p class="hint"><?= h(t('event.ai_buffer_hint')) ?></p>
+                    </li>
+                <?php endif; ?>
+                <li class="ai-step">
+                    <h3><span class="step-badge" aria-hidden="true"><?= ++$aiStep ?></span><?= h(t('event.ai_step_prompt')) ?></h3>
+                    <button type="button" class="button primary" id="copyPrompt"><?= h(t('event.copy_prompt')) ?></button>
+                    <?php render_ai_open_links(); ?>
+                    <details class="prompt-preview">
+                        <summary><?= h(t('event.ai_show_prompt')) ?></summary>
+                        <textarea id="aiPromptPreview" rows="12" readonly aria-label="<?= h(t('event.ai_show_prompt')) ?>"></textarea>
+                    </details>
+                </li>
+                <li class="ai-step">
+                    <h3><span class="step-badge" aria-hidden="true"><?= ++$aiStep ?></span><?= h(t('event.ai_step_result')) ?></h3>
+                    <label>
+                        <span><?= h(t('event.ai_answer')) ?></span>
+                        <textarea id="aiJson" rows="6" spellcheck="false" placeholder='[{"date":"2026-07-01","ok_ranges":[{"start":"13:00","end":"14:00"}],"busy_events":[{"title":"<?= h(t('js.prompt_busy_title')) ?>","start":"14:00","end":"15:00"}]}]'></textarea>
+                    </label>
+                    <p class="inline-message" id="aiMessage" role="status" aria-live="polite"></p>
+                    <button type="button" class="button primary full" id="applyAi" disabled><?= h(t('event.ai_apply')) ?></button>
+                </li>
+            </ol>
         </section>
     </div>
 </main>
 
 <?php site_footer(); ?>
 <?php js_i18n(); ?>
-<script>window.AITE_EVENT_HISTORY_ITEM=<?= json_encode(['id' => $id, 'title' => $event['title'], 'url' => event_url($id), 'type' => 'response'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;window.AITE_RESPONSE_STATE=<?= json_encode(['id' => $id, 'title' => $event['title'], 'url' => event_url($id), 'saved' => !empty($_GET['saved'])], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;window.AITE_RESPONSE_CONFIG=<?= json_encode(['minDurationUnits' => (int)($event['min_duration_units'] ?? 0), 'minDurationMinutes' => duration_units_to_minutes((int)($event['min_duration_units'] ?? 0)), 'dateOnly' => $dateOnly], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
+<script<?= nonce_attr() ?>>window.AITE_EVENT_HISTORY_ITEM=<?= js_json(['id' => $id, 'title' => $event['title'], 'url' => event_url($id), 'type' => 'response']) ?>;window.AITE_RESPONSE_STATE=<?= js_json(['id' => $id, 'title' => $event['title'], 'url' => event_url($id), 'saved' => !empty($_GET['saved'])]) ?>;window.AITE_RESPONSE_CONFIG=<?= js_json($responseConfig) ?>;</script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -16,6 +16,7 @@ if ($id !== '') {
     $publicUrl = event_url($id);
     $adminUrl = admin_url($id, $token);
     $csvUrl = 'api.php?action=csv&id=' . rawurlencode($id) . '&token=' . rawurlencode($token);
+    $shareMessage = t('admin.share_template', $event['title'], $publicUrl);
 ?>
     <!doctype html>
     <html lang="<?= h(current_lang()) ?>">
@@ -23,7 +24,7 @@ if ($id !== '') {
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <?php page_head(t('admin.title', $event['title'])); ?>
+        <?php page_head(t('admin.title', $event['title']), null, true); ?>
     </head>
 
     <body>
@@ -34,9 +35,16 @@ if ($id !== '') {
         <main class="page">
             <section class="card stack">
                 <h1><?= h($event['title']) ?></h1>
+                <?php if (!empty($_GET['created'])): ?>
+                    <div class="notice success created-notice" role="status">
+                        <strong><?= h(t('admin.created')) ?></strong>
+                        <span><?= h(t('admin.created_hint')) ?></span>
+                    </div>
+                <?php endif; ?>
                 <?php if ($event['description'] !== ''): ?>
                     <p class="description"><?= nl2br(linkify($event['description'])) ?></p>
                 <?php endif; ?>
+                <?php render_event_conditions($event); ?>
                 <label>
                     <span><?= h(t('admin.response_url')) ?></span>
                     <span class="copy-field">
@@ -52,6 +60,7 @@ if ($id !== '') {
                     </span>
                 </label>
                 <div class="actions">
+                    <button type="button" class="button secondary copy-url-button" data-copy-value="<?= h($shareMessage) ?>"><?= h(t('admin.share_message')) ?></button>
                     <a class="button" href="<?= h($publicUrl) ?>"><?= h(t('admin.open_response')) ?></a>
                     <a class="button" href="<?= h($csvUrl) ?>"><?= h(t('admin.csv_download')) ?></a>
                 </div>
@@ -140,8 +149,8 @@ if ($id !== '') {
         </main>
         <?php site_footer(); ?>
         <?php js_i18n(); ?>
-        <script>
-            window.AITE_EVENT_HISTORY_ITEM = <?= json_encode(['id' => $id, 'title' => $event['title'], 'url' => $adminUrl, 'type' => 'admin', 'createdAt' => $event['created_at'] ?? null], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        <script<?= nonce_attr() ?>>
+            window.AITE_EVENT_HISTORY_ITEM = <?= js_json(['id' => $id, 'title' => $event['title'], 'url' => $adminUrl, 'type' => 'admin', 'createdAt' => $event['created_at'] ?? null]) ?>;
         </script>
         <script src="app.js"></script>
     </body>
@@ -199,7 +208,7 @@ $events = $isAdmin ? list_events() : [];
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <?php page_head(t('admin.system_title')); ?>
+    <?php page_head(t('admin.system_title'), null, true); ?>
 </head>
 
 <body>
@@ -234,7 +243,7 @@ $events = $isAdmin ? list_events() : [];
                     <span><?= h(t('admin.event_count')) ?><strong><?= count($events) ?></strong></span>
                     <span><?= h(t('admin.auto_delete')) ?></span>
                 </div>
-                <form method="post" action="admin.php" onsubmit="return confirm('<?= h(t('admin.reset_confirm')) ?>');">
+                <form method="post" action="admin.php" data-confirm="<?= h(t('admin.reset_confirm')) ?>" data-confirm-danger>
                     <input type="hidden" name="csrf_token" value="<?= h($csrfToken) ?>">
                     <input type="hidden" name="lang" value="<?= h(current_lang()) ?>">
                     <input type="hidden" name="action" value="reset_database">
@@ -281,7 +290,7 @@ $events = $isAdmin ? list_events() : [];
                                         <td>
                                             <div class="admin-actions">
                                                 <a class="button small" href="<?= h(admin_url($event['id'], $event['admin_token'])) ?>"><?= h(t('admin.event_admin')) ?></a>
-                                                <form method="post" action="admin.php" onsubmit="return confirm('<?= h(t('admin.delete_confirm')) ?>');">
+                                                <form method="post" action="admin.php" data-confirm="<?= h(t('admin.delete_confirm')) ?>" data-confirm-danger>
                                                     <input type="hidden" name="csrf_token" value="<?= h($csrfToken) ?>">
                                                     <input type="hidden" name="lang" value="<?= h(current_lang()) ?>">
                                                     <input type="hidden" name="action" value="delete_event">
@@ -300,6 +309,8 @@ $events = $isAdmin ? list_events() : [];
         <?php endif; ?>
     </main>
     <?php site_footer(); ?>
+    <?php js_i18n(); ?>
+    <script src="app.js"></script>
 </body>
 
 </html>
