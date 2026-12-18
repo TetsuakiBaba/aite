@@ -3383,14 +3383,15 @@
         });
     }
 
-    // Event admin page: edit the description shown to participants.
-    function initDescriptionEditor() {
-        var form = document.querySelector('form[data-description-form]');
+    // Event admin page: edit the event name and the description shown to participants.
+    function initDetailsEditor() {
+        var form = document.querySelector('form[data-details-form]');
         if (!form) return;
+        var titleInput = form.querySelector('input[name="title"]');
         var textarea = form.querySelector('textarea[name="description"]');
         var button = form.querySelector('button[type="submit"]');
-        var cancel = form.querySelector('[data-description-cancel]');
-        var message = form.querySelector('[data-description-message]');
+        var cancel = form.querySelector('[data-details-cancel]');
+        var message = form.querySelector('[data-details-message]');
         var counter = form.querySelector('[data-description-count]');
         var editor = form.closest('details');
         var max = Number(textarea.getAttribute('maxlength') || 0);
@@ -3403,17 +3404,20 @@
             message.classList.toggle('error', !!isError);
         }
 
-        textarea.addEventListener('input', function () {
-            unsaved.dirty = textarea.value !== textarea.defaultValue;
+        function onInput() {
+            unsaved.dirty = titleInput.value !== titleInput.defaultValue || textarea.value !== textarea.defaultValue;
             updateCount();
             showMessage('');
-        });
+        }
+        titleInput.addEventListener('input', onInput);
+        textarea.addEventListener('input', onInput);
         form.addEventListener('submit', function (e) {
             e.preventDefault();
             showMessage('');
             submitFormAsJson(form, button, function (error) { showMessage(error, true); });
         });
         cancel.addEventListener('click', function () {
+            titleInput.value = titleInput.defaultValue;
             textarea.value = textarea.defaultValue;
             unsaved.dirty = false;
             updateCount();
@@ -3422,7 +3426,7 @@
         });
         if (editor) {
             editor.addEventListener('toggle', function () {
-                if (editor.open) textarea.focus();
+                if (editor.open) titleInput.focus();
             });
         }
         updateCount();
@@ -3642,6 +3646,21 @@
                     changed = true;
                 }
             });
+            // Organizers can rename events; keep the stored titles current.
+            var titles = json.titles && typeof json.titles === 'object' ? json.titles : {};
+            var renamed = false;
+            var items = historyItems().map(function (item) {
+                var title = titles[historyEventId(item)];
+                if (item && typeof title === 'string' && title !== '' && item.title !== title) {
+                    item.title = title;
+                    renamed = true;
+                }
+                return item;
+            });
+            if (renamed) {
+                saveHistoryItems(items);
+                changed = true;
+            }
             if (changed) renderRecentEvents();
         }).catch(function () {
             // Network errors leave the list untouched.
@@ -3767,7 +3786,7 @@
         initResponseAi();
         initResponseSubmit();
         initAnswerLink();
-        initDescriptionEditor();
+        initDetailsEditor();
         initTimezoneNotice();
     });
 }());

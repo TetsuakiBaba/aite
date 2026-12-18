@@ -2290,29 +2290,29 @@ body.modal-open {
     font-size: .86rem;
 }
 
-.description-editor {
+.details-editor {
     border: 1px solid var(--line);
     border-radius: 8px;
     padding: 10px 12px;
     background: #fbfefd;
 }
 
-.description-editor summary {
+.details-editor summary {
     width: fit-content;
     color: var(--primary);
     cursor: pointer;
     font-weight: 700;
 }
 
-.description-editor[open] summary {
+.details-editor[open] summary {
     margin-bottom: 10px;
 }
 
-.description-editor textarea {
+.details-editor textarea {
     min-height: 8rem;
 }
 
-.description-editor-meta {
+.details-editor-meta {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;

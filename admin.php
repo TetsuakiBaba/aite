@@ -6,8 +6,8 @@ $token = get_string('token');
 
 if ($id !== '') {
     $event = require_admin($id, $token);
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && post_string('action') === 'update_description') {
-        handle_update_description($event, $token);
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && post_string('action') === 'update_details') {
+        handle_update_details($event, $token);
     }
     $slots = get_slots($id);
     $responses = responses_with_answers($id);
@@ -22,7 +22,6 @@ if ($id !== '') {
     $shareMessage = t('admin.share_template', $event['title'], $publicUrl);
     $selfPath = 'admin.php?id=' . rawurlencode($id) . '&token=' . rawurlencode($token);
     $errorMessage = request_error_message();
-    $hasDescription = $event['description'] !== '';
 ?>
     <!doctype html>
     <html lang="<?= h(current_lang()) ?>">
@@ -47,31 +46,36 @@ if ($id !== '') {
                         <span><?= h(t('admin.created_hint')) ?></span>
                     </div>
                 <?php endif; ?>
-                <?php if (get_string('saved') === 'description'): ?>
-                    <p class="notice success" role="status"><?= h(t('admin.description_saved')) ?></p>
+                <?php if (get_string('saved') === 'details'): ?>
+                    <p class="notice success" role="status"><?= h(t('admin.details_saved')) ?></p>
                 <?php endif; ?>
                 <?php if ($errorMessage !== ''): ?>
                     <p class="notice error" role="alert"><?= h($errorMessage) ?></p>
                 <?php endif; ?>
-                <?php if ($hasDescription): ?>
+                <?php if ($event['description'] !== ''): ?>
                     <p class="description"><?= nl2br(linkify($event['description'])) ?></p>
                 <?php endif; ?>
-                <details class="description-editor"<?= $errorMessage !== '' ? ' open' : '' ?>>
-                    <summary><?= h(t($hasDescription ? 'admin.edit_description' : 'admin.add_description')) ?></summary>
-                    <form class="stack" method="post" action="<?= h($selfPath) ?>" data-description-form>
-                        <input type="hidden" name="action" value="update_description">
+                <details class="details-editor"<?= $errorMessage !== '' ? ' open' : '' ?>>
+                    <summary><?= h(t('admin.edit_details')) ?></summary>
+                    <form class="stack" method="post" action="<?= h($selfPath) ?>" data-details-form>
+                        <input type="hidden" name="action" value="update_details">
+                        <label>
+                            <span><?= h(t('create.event_name')) ?></span>
+                            <input name="title" required maxlength="<?= MAX_TITLE_LENGTH ?>" autocomplete="off" value="<?= h($event['title']) ?>" placeholder="<?= h(t('create.event_name_placeholder')) ?>">
+                        </label>
                         <label>
                             <span><?= h(t('create.description')) ?></span>
                             <textarea name="description" rows="5" maxlength="<?= MAX_DESCRIPTION_LENGTH ?>" placeholder="<?= h(t('create.description_placeholder')) ?>"><?= h($event['description']) ?></textarea>
                         </label>
-                        <div class="description-editor-meta">
+                        <div class="details-editor-meta">
                             <span><?= h(t('admin.description_hint', MAX_DESCRIPTION_LENGTH)) ?></span>
                             <span data-description-count aria-hidden="true"></span>
                         </div>
-                        <p class="inline-message" data-description-message role="status" aria-live="polite"></p>
+                        <p class="hint"><?= h(t('admin.details_note')) ?></p>
+                        <p class="inline-message" data-details-message role="status" aria-live="polite"></p>
                         <div class="actions">
-                            <button type="submit" class="button primary"><?= h(t('admin.save_description')) ?></button>
-                            <button type="button" class="button secondary" data-description-cancel><?= h(t('js.confirm_cancel')) ?></button>
+                            <button type="submit" class="button primary"><?= h(t('admin.save_details')) ?></button>
+                            <button type="button" class="button secondary" data-details-cancel><?= h(t('js.confirm_cancel')) ?></button>
                         </div>
                     </form>
                 </details>

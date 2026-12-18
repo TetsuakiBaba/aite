@@ -464,6 +464,7 @@ function translations(): array
             'error.previous_not_found' => '前回回答が見つかりません。',
             'error.invalid_admin_url' => '管理URLが正しくありません。',
             'error.create_required' => 'イベント名と候補日時を入力してください。',
+            'error.title_required' => 'イベント名を入力してください。',
             'error.slot_30_minute_required' => '候補日時は YYYY-MM-DD H:MM-H:MM 形式で、開始・終了時刻を5分刻みにしてください。',
             'error.min_duration_required' => 'OK範囲は最低%d分以上にしてください。',
             'error.min_duration_invalid' => '最低必要時間は5〜1440分の範囲で、5分刻みで入力してください。',
@@ -596,11 +597,11 @@ function translations(): array
             'admin.created' => 'イベントを作成しました。',
             'admin.created_hint' => '回答URLを参加者に共有してください。管理URLは作成者専用です。なくすとこの画面を開けなくなるため、コピーして保存してください。',
             'admin.share_message' => '案内文をコピー',
-            'admin.edit_description' => '説明を編集',
-            'admin.add_description' => '説明を追加',
-            'admin.save_description' => '説明を保存',
+            'admin.edit_details' => 'イベント名・説明を編集',
+            'admin.save_details' => '変更を保存',
             'admin.description_hint' => '回答画面の上部に表示されます。URLは自動でリンクになります（%d文字まで）。',
-            'admin.description_saved' => 'イベントの説明を更新しました。回答画面にもすぐ反映されます。',
+            'admin.details_saved' => 'イベント名と説明を更新しました。回答画面にもすぐ反映されます。',
+            'admin.details_note' => '候補日時や回答の条件は、回答と結びついているため変更できません。',
             'admin.share_template' => "「%s」の日程調整にご協力ください。\n%s\nカレンダーと連携したAI（ChatGPT、Claude、Geminiなど）を使うと、「AIで一括入力」からまとめて回答できます。",
             'error.buffer_invalid' => '前後の空き時間は0〜240分の範囲で、5分刻みで指定してください。',
             'error.too_many_requests' => '短時間に多くのイベントが作成されました。しばらくしてからもう一度お試しください。',
@@ -796,6 +797,7 @@ function translations(): array
             'error.previous_not_found' => 'No previous response was found.',
             'error.invalid_admin_url' => 'The admin URL is invalid.',
             'error.create_required' => 'Enter an event name and at least one candidate time.',
+            'error.title_required' => 'Enter an event name.',
             'error.slot_30_minute_required' => 'Candidate times must use YYYY-MM-DD H:MM-H:MM format with start and end times on 5-minute increments.',
             'error.min_duration_required' => 'Available ranges must be at least %d minutes.',
             'error.min_duration_invalid' => 'Enter a minimum required time between 5 and 1440 minutes, in 5-minute increments.',
@@ -928,11 +930,11 @@ function translations(): array
             'admin.created' => 'Your event has been created.',
             'admin.created_hint' => 'Share the response URL with participants. The admin URL is for you only; copy and keep it, because you cannot reopen this page without it.',
             'admin.share_message' => 'Copy invitation',
-            'admin.edit_description' => 'Edit description',
-            'admin.add_description' => 'Add description',
-            'admin.save_description' => 'Save description',
+            'admin.edit_details' => 'Edit name and description',
+            'admin.save_details' => 'Save changes',
             'admin.description_hint' => 'Shown at the top of the response page. URLs become links (up to %d characters).',
-            'admin.description_saved' => 'Updated the description. The response page shows it right away.',
+            'admin.details_saved' => 'Updated the event name and description. The response page shows them right away.',
+            'admin.details_note' => 'Candidate times and response conditions cannot be changed because answers depend on them.',
             'admin.share_template' => "Please tell us when you are available for \"%s\".\n%s\nIf your calendar is connected to an AI assistant such as ChatGPT, Claude, or Gemini, you can answer everything at once with \"Fill with AI\".",
             'error.buffer_invalid' => 'Buffer times must be between 0 and 240 minutes, in 5-minute increments.',
             'error.too_many_requests' => 'Too many events were created in a short time. Please try again later.',
@@ -1251,10 +1253,10 @@ function touch_event(string $eventId): void
     $stmt->execute([date('c'), $eventId]);
 }
 
-function update_event_description(string $eventId, string $description): void
+function update_event_details(string $eventId, string $title, string $description): void
 {
-    $stmt = db()->prepare('UPDATE events SET description = ?, updated_at = ? WHERE id = ?');
-    $stmt->execute([$description, date('c'), $eventId]);
+    $stmt = db()->prepare('UPDATE events SET title = ?, description = ?, updated_at = ? WHERE id = ?');
+    $stmt->execute([$title, $description, date('c'), $eventId]);
 }
 
 function get_slots(string $eventId): array
@@ -2438,17 +2440,22 @@ function succeed_request(string $location): never
     redirect_to($location);
 }
 
-// The event admin page edits the description; the caller has already checked the admin token.
-function handle_update_description(array $event, string $token): never
+// The event admin page edits the name and description; the caller has already checked the admin token.
+// Same rules as creating an event. Slots and settings stay fixed because answers depend on them.
+function handle_update_details(array $event, string $token): never
 {
     $id = (string)$event['id'];
     $back = 'admin.php?id=' . rawurlencode($id) . '&token=' . rawurlencode($token);
+    $title = trim((string)preg_replace('/[\r\n]+/', ' ', post_string('title')));
     $description = trim(str_replace(["\r\n", "\r"], "\n", post_string('description')));
-    if (text_length($description) > MAX_DESCRIPTION_LENGTH) {
+    if ($title === '') {
+        fail_request($back, 'error.title_required');
+    }
+    if (text_length($title) > MAX_TITLE_LENGTH || text_length($description) > MAX_DESCRIPTION_LENGTH) {
         fail_request($back, 'error.input_too_long');
     }
-    update_event_description($id, $description);
-    succeed_request($back . '&saved=description&lang=' . rawurlencode(current_lang()));
+    update_event_details($id, $title, $description);
+    succeed_request($back . '&saved=details&lang=' . rawurlencode(current_lang()));
 }
 
 function handle_create(): void
@@ -2599,10 +2606,15 @@ function handle_events_exist(): void
     $ids = array_values(array_filter((array)($_POST['ids'] ?? []), fn($id) => is_string($id) && $id !== ''));
     $ids = array_slice(array_unique($ids), 0, 50);
     $exists = [];
+    $titles = [];
     foreach ($ids as $id) {
-        $exists[$id] = get_event($id) !== null;
+        $event = get_event($id);
+        $exists[$id] = $event !== null;
+        if ($event !== null) {
+            $titles[$id] = (string)$event['title'];
+        }
     }
-    echo json_encode(['ok' => true, 'exists' => $exists], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => true, 'exists' => $exists, 'titles' => $titles], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
