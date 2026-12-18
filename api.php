@@ -596,6 +596,11 @@ function translations(): array
             'admin.created' => 'イベントを作成しました。',
             'admin.created_hint' => '回答URLを参加者に共有してください。管理URLは作成者専用です。なくすとこの画面を開けなくなるため、コピーして保存してください。',
             'admin.share_message' => '案内文をコピー',
+            'admin.edit_description' => '説明を編集',
+            'admin.add_description' => '説明を追加',
+            'admin.save_description' => '説明を保存',
+            'admin.description_hint' => '回答画面の上部に表示されます。URLは自動でリンクになります（%d文字まで）。',
+            'admin.description_saved' => 'イベントの説明を更新しました。回答画面にもすぐ反映されます。',
             'admin.share_template' => "「%s」の日程調整にご協力ください。\n%s\nカレンダーと連携したAI（ChatGPT、Claude、Geminiなど）を使うと、「AIで一括入力」からまとめて回答できます。",
             'error.buffer_invalid' => '前後の空き時間は0〜240分の範囲で、5分刻みで指定してください。',
             'error.too_many_requests' => '短時間に多くのイベントが作成されました。しばらくしてからもう一度お試しください。',
@@ -923,6 +928,11 @@ function translations(): array
             'admin.created' => 'Your event has been created.',
             'admin.created_hint' => 'Share the response URL with participants. The admin URL is for you only; copy and keep it, because you cannot reopen this page without it.',
             'admin.share_message' => 'Copy invitation',
+            'admin.edit_description' => 'Edit description',
+            'admin.add_description' => 'Add description',
+            'admin.save_description' => 'Save description',
+            'admin.description_hint' => 'Shown at the top of the response page. URLs become links (up to %d characters).',
+            'admin.description_saved' => 'Updated the description. The response page shows it right away.',
             'admin.share_template' => "Please tell us when you are available for \"%s\".\n%s\nIf your calendar is connected to an AI assistant such as ChatGPT, Claude, or Gemini, you can answer everything at once with \"Fill with AI\".",
             'error.buffer_invalid' => 'Buffer times must be between 0 and 240 minutes, in 5-minute increments.',
             'error.too_many_requests' => 'Too many events were created in a short time. Please try again later.',
@@ -1239,6 +1249,12 @@ function touch_event(string $eventId): void
 {
     $stmt = db()->prepare('UPDATE events SET updated_at = ? WHERE id = ?');
     $stmt->execute([date('c'), $eventId]);
+}
+
+function update_event_description(string $eventId, string $description): void
+{
+    $stmt = db()->prepare('UPDATE events SET description = ?, updated_at = ? WHERE id = ?');
+    $stmt->execute([$description, date('c'), $eventId]);
 }
 
 function get_slots(string $eventId): array
@@ -2420,6 +2436,19 @@ function succeed_request(string $location): never
         send_json(['ok' => true, 'redirect' => $location]);
     }
     redirect_to($location);
+}
+
+// The event admin page edits the description; the caller has already checked the admin token.
+function handle_update_description(array $event, string $token): never
+{
+    $id = (string)$event['id'];
+    $back = 'admin.php?id=' . rawurlencode($id) . '&token=' . rawurlencode($token);
+    $description = trim(str_replace(["\r\n", "\r"], "\n", post_string('description')));
+    if (text_length($description) > MAX_DESCRIPTION_LENGTH) {
+        fail_request($back, 'error.input_too_long');
+    }
+    update_event_description($id, $description);
+    succeed_request($back . '&saved=description&lang=' . rawurlencode(current_lang()));
 }
 
 function handle_create(): void

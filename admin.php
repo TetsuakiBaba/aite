@@ -6,6 +6,9 @@ $token = get_string('token');
 
 if ($id !== '') {
     $event = require_admin($id, $token);
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && post_string('action') === 'update_description') {
+        handle_update_description($event, $token);
+    }
     $slots = get_slots($id);
     $responses = responses_with_answers($id);
     $summary = aggregate($id);
@@ -17,6 +20,9 @@ if ($id !== '') {
     $adminUrl = admin_url($id, $token);
     $csvUrl = 'api.php?action=csv&id=' . rawurlencode($id) . '&token=' . rawurlencode($token);
     $shareMessage = t('admin.share_template', $event['title'], $publicUrl);
+    $selfPath = 'admin.php?id=' . rawurlencode($id) . '&token=' . rawurlencode($token);
+    $errorMessage = request_error_message();
+    $hasDescription = $event['description'] !== '';
 ?>
     <!doctype html>
     <html lang="<?= h(current_lang()) ?>">
@@ -41,9 +47,34 @@ if ($id !== '') {
                         <span><?= h(t('admin.created_hint')) ?></span>
                     </div>
                 <?php endif; ?>
-                <?php if ($event['description'] !== ''): ?>
+                <?php if (get_string('saved') === 'description'): ?>
+                    <p class="notice success" role="status"><?= h(t('admin.description_saved')) ?></p>
+                <?php endif; ?>
+                <?php if ($errorMessage !== ''): ?>
+                    <p class="notice error" role="alert"><?= h($errorMessage) ?></p>
+                <?php endif; ?>
+                <?php if ($hasDescription): ?>
                     <p class="description"><?= nl2br(linkify($event['description'])) ?></p>
                 <?php endif; ?>
+                <details class="description-editor"<?= $errorMessage !== '' ? ' open' : '' ?>>
+                    <summary><?= h(t($hasDescription ? 'admin.edit_description' : 'admin.add_description')) ?></summary>
+                    <form class="stack" method="post" action="<?= h($selfPath) ?>" data-description-form>
+                        <input type="hidden" name="action" value="update_description">
+                        <label>
+                            <span><?= h(t('create.description')) ?></span>
+                            <textarea name="description" rows="5" maxlength="<?= MAX_DESCRIPTION_LENGTH ?>" placeholder="<?= h(t('create.description_placeholder')) ?>"><?= h($event['description']) ?></textarea>
+                        </label>
+                        <div class="description-editor-meta">
+                            <span><?= h(t('admin.description_hint', MAX_DESCRIPTION_LENGTH)) ?></span>
+                            <span data-description-count aria-hidden="true"></span>
+                        </div>
+                        <p class="inline-message" data-description-message role="status" aria-live="polite"></p>
+                        <div class="actions">
+                            <button type="submit" class="button primary"><?= h(t('admin.save_description')) ?></button>
+                            <button type="button" class="button secondary" data-description-cancel><?= h(t('js.confirm_cancel')) ?></button>
+                        </div>
+                    </form>
+                </details>
                 <?php render_event_conditions($event); ?>
                 <label>
                     <span><?= h(t('admin.response_url')) ?></span>

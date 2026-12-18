@@ -2289,3 +2289,34 @@ body.modal-open {
 .ai-open-hint {
     font-size: .86rem;
 }
+
+.description-editor {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: #fbfefd;
+}
+
+.description-editor summary {
+    width: fit-content;
+    color: var(--primary);
+    cursor: pointer;
+    font-weight: 700;
+}
+
+.description-editor[open] summary {
+    margin-bottom: 10px;
+}
+
+.description-editor textarea {
+    min-height: 8rem;
+}
+
+.description-editor-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    color: var(--muted);
+    font-size: .86rem;
+}

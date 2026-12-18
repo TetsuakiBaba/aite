@@ -3383,6 +3383,51 @@
         });
     }
 
+    // Event admin page: edit the description shown to participants.
+    function initDescriptionEditor() {
+        var form = document.querySelector('form[data-description-form]');
+        if (!form) return;
+        var textarea = form.querySelector('textarea[name="description"]');
+        var button = form.querySelector('button[type="submit"]');
+        var cancel = form.querySelector('[data-description-cancel]');
+        var message = form.querySelector('[data-description-message]');
+        var counter = form.querySelector('[data-description-count]');
+        var editor = form.closest('details');
+        var max = Number(textarea.getAttribute('maxlength') || 0);
+
+        function updateCount() {
+            if (counter && max) counter.textContent = textarea.value.length + ' / ' + max;
+        }
+        function showMessage(text, isError) {
+            message.textContent = text;
+            message.classList.toggle('error', !!isError);
+        }
+
+        textarea.addEventListener('input', function () {
+            unsaved.dirty = textarea.value !== textarea.defaultValue;
+            updateCount();
+            showMessage('');
+        });
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            showMessage('');
+            submitFormAsJson(form, button, function (error) { showMessage(error, true); });
+        });
+        cancel.addEventListener('click', function () {
+            textarea.value = textarea.defaultValue;
+            unsaved.dirty = false;
+            updateCount();
+            showMessage('');
+            if (editor) editor.open = false;
+        });
+        if (editor) {
+            editor.addEventListener('toggle', function () {
+                if (editor.open) textarea.focus();
+            });
+        }
+        updateCount();
+    }
+
     function initTimezoneNotice() {
         var notice = document.getElementById('timezoneNotice');
         var config = window.AITE_RESPONSE_CONFIG || {};
@@ -3722,6 +3767,7 @@
         initResponseAi();
         initResponseSubmit();
         initAnswerLink();
+        initDescriptionEditor();
         initTimezoneNotice();
     });
 }());
